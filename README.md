@@ -60,15 +60,13 @@ When a song isn't already known, the app tries these in order and stops at the f
 2. Your shared Firebase database (if configured)
 3. The community master list
 4. The built-in song list
-5. [GetSongBPM](https://getsongbpm.com/api) (if configured)
-6. An AI estimate from Claude (if configured)
+5. An AI estimate from Claude (if configured)
 
-Tempos above 140 are halved, following West Coast Swing convention. Steps 2, 5 and 6 are optional. Leave a variable unset and that step is skipped.
+Tempos above 140 are halved, following West Coast Swing convention. Steps 2 and 5 are optional. Leave a variable unset and that step is skipped.
 
 | Environment variable | What it's for | Where to get it |
 | --- | --- | --- |
 | `FIREBASE_DB_URL` | Shared BPM list for your DJs | Firebase Realtime Database URL (see below) |
-| `GETSONGBPM_API_KEY` | Tempo lookups for songs not in the list | Free at [getsongbpm.com/api](https://getsongbpm.com/api) |
 | `ANTHROPIC_API_KEY` | Last-resort AI tempo estimate | [console.anthropic.com](https://console.anthropic.com) |
 | `ANTHROPIC_MODEL` | Optional: override the Claude model | Defaults to `claude-sonnet-5-5` |
 | `MASTER_DB_URL` | Optional: a different community master list, or `off` to skip it | Defaults to the WOW Player list |

@@ -2,9 +2,8 @@
 // Priority:
 //   1. Local cache (instant, no network)
 //   2. Firebase shared DB (via proxy — all DJs contribute)
-//   3. GetSongBPM API (via proxy — accurate real data)
-//   4. Built-in database (hardcoded fallback)
-//   5. Anthropic AI (direct call — last resort estimate)
+//   3. Built-in database (hardcoded fallback)
+//   4. Anthropic AI (via proxy — last resort estimate)
 
 
 const LOCAL_CACHE_KEY = "wow_bpm_cache";
@@ -5871,11 +5870,6 @@ async function saveToFirebase(key, bpm, title, artist, source) {
   proxyCall({ action: "firebase-set", key, bpm, title, artist, source });
 }
 
-async function searchGetSongBPM(title, artist) {
-  const result = await proxyCall({ action: "search", title, artist });
-  return result?.bpm || null;
-}
-
 // ─── Clean helpers ─────────────────────────────────────────────────────────
 
 export function cleanTitle(title) {
@@ -5991,18 +5985,7 @@ export async function lookupBPM(_unused, title, artist) {
     return bpm;
   }
 
-  // 4. GetSongBPM API (via proxy)
-  const gsbBpm = await searchGetSongBPM(cleanTitle(title), cleanArtist(artist));
-  if (gsbBpm) {
-    const bpm = wcsBpm(gsbBpm);
-    console.log(`🎵 GetSongBPM: "${title}" → ${bpm} BPM`);
-    localCache[localKey] = { bpm, source: "getsongbpm", at: Date.now() };
-    saveLocalCache(localCache);
-    saveToFirebase(fbKey, bpm, cleanTitle(title), cleanArtist(artist), "getsongbpm");
-    return bpm;
-  }
-
-  // 5. AI fallback
+  // 4. AI fallback
   console.log(`🤖 Trying AI for: "${title}" by "${artist}"...`);
   const aiBpm = await lookupViaAI(title, artist);
   if (aiBpm) {
