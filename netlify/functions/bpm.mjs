@@ -1,17 +1,14 @@
 // Netlify Function: BPM lookup proxy
-// Handles GetSongBPM API + Firebase read/write — avoids CORS issues
+// Handles Firebase read/write and the AI estimate — avoids CORS issues
 //
 // Configure in Netlify → Site configuration → Environment variables.
 // Every one is optional; a step whose variable is unset is skipped.
 //   FIREBASE_DB_URL     your Realtime Database URL (shared BPM list for your DJs)
-//   GETSONGBPM_API_KEY  free key from https://getsongbpm.com/api
 //   ANTHROPIC_API_KEY   key from https://console.anthropic.com (AI estimate fallback)
 //   ANTHROPIC_MODEL     optional model override (default below)
 //   MASTER_DB_URL       community master list, read after your own database
 //                       (defaults to the WOW Player list; set to "off" to skip)
 
-const GETSONGBPM_API = "https://api.getsongbpm.com";
-const GETSONGBPM_KEY = process.env.GETSONGBPM_API_KEY || "";
 const FIREBASE_DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
 const MASTER_DB_SETTING = process.env.MASTER_DB_URL || "https://wow-player-default-rtdb.firebaseio.com";
 const MASTER_DB = MASTER_DB_SETTING === "off" ? "" : MASTER_DB_SETTING.replace(/\/+$/, "");
@@ -104,71 +101,6 @@ export const handler = async (event) => {
         return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ ok: resp.ok }) };
       } catch {}
       return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ ok: false }) };
-    }
-
-    // ─── GetSongBPM Search ───────────────────────────────────────────
-    if (action === "search") {
-      if (!title) {
-        return { statusCode: 400, headers: CORS_HEADERS, body: JSON.stringify({ error: "Missing title" }) };
-      }
-      if (!GETSONGBPM_KEY) return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ bpm: null }) };
-
-      const query = encodeURIComponent(`${title} ${artist || ""}`);
-      const url = `${GETSONGBPM_API}/search/?api_key=${GETSONGBPM_KEY}&type=both&lookup=${query}`;
-
-      const resp = await fetch(url);
-      if (!resp.ok) {
-        return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ bpm: null, error: `API ${resp.status}` }) };
-      }
-
-      const data = await resp.json();
-      if (!data?.search || data.search.length === 0) {
-        return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ bpm: null }) };
-      }
-
-      // Find best match
-      const ct = title.toLowerCase().trim();
-      const ca = (artist || "").toLowerCase().trim();
-      let bestMatch = null;
-
-      for (const result of data.search) {
-        const rt = (result.title || "").toLowerCase();
-        const ra = (result.artist?.name || "").toLowerCase();
-        if ((rt === ct || rt.includes(ct) || ct.includes(rt)) &&
-            (ra.includes(ca) || ca.includes(ra))) {
-          bestMatch = result;
-          break;
-        }
-        if (rt === ct || rt.includes(ct) || ct.includes(rt)) {
-          if (!bestMatch) bestMatch = result;
-        }
-      }
-
-      if (!bestMatch) bestMatch = data.search[0];
-
-      // If tempo in search result
-      if (bestMatch.tempo) {
-        const bpmVal = parseInt(bestMatch.tempo, 10);
-        if (!isNaN(bpmVal) && bpmVal > 30 && bpmVal < 300) {
-          return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ bpm: bpmVal, source: "getsongbpm" }) };
-        }
-      }
-
-      // Fetch song details for tempo
-      if (bestMatch.id) {
-        const songResp = await fetch(`${GETSONGBPM_API}/song/?api_key=${GETSONGBPM_KEY}&id=${bestMatch.id}`);
-        if (songResp.ok) {
-          const songData = await songResp.json();
-          if (songData?.song?.tempo) {
-            const bpmVal = parseInt(songData.song.tempo, 10);
-            if (!isNaN(bpmVal) && bpmVal > 30 && bpmVal < 300) {
-              return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ bpm: bpmVal, source: "getsongbpm" }) };
-            }
-          }
-        }
-      }
-
-      return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify({ bpm: null }) };
     }
 
     // ─── AI BPM Estimate (Anthropic Claude) ─────────────────────────

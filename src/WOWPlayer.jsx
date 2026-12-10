@@ -3,6 +3,7 @@ import BPMEditor from "./BPMEditor";
 import { getClientId, clearClientId } from "./spotify-config";
 import { isLoggedIn, logout } from "./spotify-auth";
 import ProgressBar from "./ProgressBar";
+import QRCode from "qrcode";
 
 function formatTime(seconds) {
   if (seconds == null || isNaN(seconds)) return "0:00";
@@ -105,9 +106,40 @@ function AudioVisualizer({ isPlaying, t }) {
   );
 }
 
+// Spotify's Developer Policy asks that Spotify content is credited to Spotify
+// and links back to it. On a projected screen nobody can click, so the link is
+// a QR code that opens the current song in Spotify. It's drawn in the browser;
+// nothing is sent to a QR service.
+function SpotifyCredit({ trackId, t, isPortrait }) {
+  const [qr, setQr] = useState(null);
+  const url = trackId ? `https://open.spotify.com/track/${trackId}` : null;
+
+  useEffect(() => {
+    if (!url) { setQr(null); return; }
+    let cancelled = false;
+    QRCode.toDataURL(url, { margin: 1, width: 160, color: { dark: "#000000", light: "#ffffff" } })
+      .then((data) => { if (!cancelled) setQr(data); })
+      .catch(() => { if (!cancelled) setQr(null); });
+    return () => { cancelled = true; };
+  }, [url]);
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: "14px", justifyContent: isPortrait ? "center" : "flex-start" }}>
+      {qr && <img src={qr} alt="QR code: open this song in Spotify" style={{ width: "80px", height: "80px", borderRadius: "6px", background: "#fff" }} />}
+      <div style={{ display: "flex", flexDirection: "column", gap: "4px", textAlign: "left" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <SpotifyIcon />
+          <span style={{ fontSize: "14px", fontWeight: 600, color: t.textMuted }}>Listen on Spotify</span>
+        </div>
+        {qr && <span style={{ fontSize: "13px", color: t.textMuted }}>Scan to open this song</span>}
+      </div>
+    </div>
+  );
+}
+
 function SpotifyIcon() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="#1DB954">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="#1DB954" role="img" aria-label="Spotify">
       <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381C8.64 5.801 15.6 6.06 20.04 8.7c.5.3.7 1.02.4 1.56-.299.421-1.02.599-1.559.42z" />
     </svg>
   );
@@ -166,6 +198,7 @@ function NowPlayingSection({ track, elapsed, t, isPortrait }) {
             <span>{formatTime(track.duration)}</span>
           </div>
         </div>
+        <SpotifyCredit trackId={track.id} t={t} isPortrait={isPortrait} />
       </div>
     </div>
   );
@@ -331,7 +364,6 @@ function FooterBar({ isLive, isConnected, rateLimited, onLogout, onOpenBpmEditor
       <span style={{ fontSize: "12px", color: t.footerText, letterSpacing: "0.5px" }}>
         {rateLimited ? "⏳ Rate limited — waiting..." : isLive ? "Live — Connected to Spotify" : isConnected ? "Connected — Waiting for playback" : "Connecting to Spotify..."}
       </span>
-      <a href="https://getsongbpm.com" target="_blank" rel="noopener noreferrer" style={{ fontSize: "10px", color: t.textFaint, textDecoration: "none" }}>BPM data by GetSongBPM.com</a>
       <button onClick={onToggleTheme} style={{ background: "none", border: `1px solid ${t.footerBtn}`, borderRadius: "12px", padding: "4px 12px", fontSize: "11px", color: t.footerBtnText, cursor: "pointer", fontFamily: "'DM Sans', sans-serif" }}>{isDark ? "☀️ Light" : "🌙 Dark"}</button>
       <button onClick={onOpenAliasEditor} style={{ background: "none", border: `1px solid ${t.footerBtn}`, borderRadius: "12px", padding: "4px 12px", fontSize: "11px", color: t.footerBtnText, cursor: "pointer", fontFamily: "'DM Sans', sans-serif" }}>✏️ DJ Name</button>
       <button onClick={onOpenBpmEditor} style={{ background: "none", border: `1px solid ${t.footerBtn}`, borderRadius: "12px", padding: "4px 12px", fontSize: "11px", color: t.footerBtnText, cursor: "pointer", fontFamily: "'DM Sans', sans-serif" }}>🎵 BPM Database</button>
